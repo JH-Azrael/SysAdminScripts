@@ -15,7 +15,7 @@ if (-not ($known | Where-Object { $_.DnsName -ieq $serverFqdn -or $_.IPAddress -
 }
 $scope = Get-DhcpServerv4Scope -ScopeId $scopeID -ErrorAction SilentlyContinue
 if (-not $scope) {
-    Add-DhcpServerv4Scope -Name "Exam-$($Config.DomainName)" -StartRange $Config.ScopeStart -EndRange $Config.ScopeEnd -SubnetMask '255.255.255.0' -LeaseDuration (New-TimeSpan -Hours $Config.LeaseHours) -State Active
+    Add-DhcpServerv4Scope -Name $Config.DomainName -StartRange $Config.ScopeStart -EndRange $Config.ScopeEnd -SubnetMask '255.255.255.0' -LeaseDuration (New-TimeSpan -Hours $Config.LeaseHours) -State Active
 } else {
     if ($scope.StartRange.IPAddressToString -ne $Config.ScopeStart -or $scope.EndRange.IPAddressToString -ne $Config.ScopeEnd) {
         throw 'Existing scope has a different range. Review it manually instead of changing a live scope.'
