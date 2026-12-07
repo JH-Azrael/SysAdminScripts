@@ -4,7 +4,7 @@ set -euo pipefail
 
 if [[ $# -ne 1 ]]; then
   echo 'Usage: bash 02-TestFTPClient.sh FTP_SERVER_FQDN_OR_IP' >&2
-  echo 'Example: bash 02-TestFTPClient.sh blackwell.jensenhuang.com' >&2
+  echo 'Example: bash 02-TestFTPClient.sh ftp-server.jensenhuang.com' >&2
   exit 1
 fi
 server=$1
