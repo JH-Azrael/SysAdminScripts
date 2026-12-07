@@ -40,3 +40,75 @@ PRACTICE PRACTICAL VALUES
     FQDN: cuda.jensenhuang.com
   - Test internet from pfSense: console option 7 -> ping 8.8.8.8.
     If it fails, recheck WAN=NAT and interface MAC mapping.
+
+
+PFSENSE HOSTNAME CONFIGURATION
+========================================
+
+Required settings:
+Hostname: cuda
+Domain: jensenhuang.com
+FQDN: cuda.jensenhuang.com
+LAN IP: 192.168.82.254
+
+This is the instructor-approved browser exception.
+Use Firefox on the Rocky Linux client.
+
+STEP 1: ACCESS PFSENSE
+
+1. Start the Rocky Linux client (blackwell).
+2. Make sure Rocky can reach 192.168.82.254.
+3. Open Firefox.
+4. Navigate to:
+
+   https://192.168.82.254
+
+   If pfSense is configured for HTTP instead,
+   use http://192.168.82.254.
+
+5. Sign in using:
+
+   Username: admin
+   Password: pfsense
+
+STEP 2: CHANGE HOSTNAME
+
+1. From the pfSense dashboard, open:
+
+   System > General Setup
+
+2. Find the Hostname field.
+3. Enter:
+
+   cuda
+
+4. Find the Domain field.
+5. Enter:
+
+   jensenhuang.com
+
+6. Scroll down and click Save.
+
+STEP 3: VERIFY
+
+Return to the pfSense VM console.
+
+Select option 8 (Shell).
+
+Run:
+
+   hostname
+
+Expected hostname:
+
+   cuda.jensenhuang.com
+
+If only the short hostname appears, verify
+the hostname and domain separately in
+System > General Setup.
+
+IMPORTANT:
+Creating a DNS record on Windows Server
+does NOT change the actual pfSense hostname.
+
+Do this after configuring pfSense networking.
