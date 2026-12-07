@@ -1,0 +1,22 @@
+NSSA-221 PRACTICAL - ROCKY LINUX - BLACKWELL
+================================================================
+Run the Rocky setup and verification on blackwell.
+
+PRACTICE PRACTICAL VALUES
+  Domain:       jensenhuang.com
+  Network:      192.168.82.0/24
+  pfSense:      cuda      192.168.82.254
+  Win Server:   hopper    192.168.82.1
+  Win 11:       geforce   DHCP
+  Rocky:        blackwell DHCP
+  DHCP range:   192.168.82.11 - 192.168.82.200
+  DHCP options: gateway 192.168.82.254, DNS 192.168.82.1
+  Lease:        8 hours
+  AD users:     gpu.user (Domain Users), gpu.admin (Domain Admins)
+
+8. BLACKWELL ROCKY (TERMINAL)
+  sudo dnf install -y git
+  git clone https://github.com/JH-Azrael/SysAdminScripts.git
+  cd SysAdminScripts
+  sudo bash RockyLinux/01-configure-rocky.sh blackwell jensenhuang.com
+  bash RockyLinux/02-verify-rocky.sh jensenhuang.com hopper 192.168.82.1

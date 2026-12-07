@@ -1,0 +1,42 @@
+NSSA-221 PRACTICAL - PFSENSE + VMWARE (MANUAL)
+================================================================
+Use the pfSense console. VMware host manages adapter settings.
+
+PRACTICE PRACTICAL VALUES
+  Domain:       jensenhuang.com
+  Network:      192.168.82.0/24
+  pfSense:      cuda      192.168.82.254
+  Win Server:   hopper    192.168.82.1
+  Win 11:       geforce   DHCP
+  Rocky:        blackwell DHCP
+  DHCP range:   192.168.82.11 - 192.168.82.200
+  DHCP options: gateway 192.168.82.254, DNS 192.168.82.1
+  Lease:        8 hours
+  AD users:     gpu.user (Domain Users), gpu.admin (Domain Admins)
+
+1. PFSENSE + VMWARE (MANUAL, LAB 1)
+  - Four linked clones on T:.
+  - In pfSense VM Settings, two connected adapters:
+      WAN: NAT (VMware NAT)
+      LAN: LAN Segment (e.g., Net01)
+  - Hopper, geforce, blackwell all use the SAME LAN Segment, not NAT.
+  - Record the VMware adapter MACs under Advanced to identify WAN/LAN.
+  - pfSense console option 1 (Assign Interfaces): VLANs? No.
+    Set WAN to the NAT NIC and LAN to the LAN Segment NIC by MAC.
+  - Console option 2 (Set interface IP): select LAN.
+      IPv4: 192.168.82.254
+      Prefix bits: 24
+      LAN upstream gateway: none
+      IPv6: none
+      Enable LAN DHCP server? NO
+  - WAN is VMware NAT and obtains IPv4 by DHCP.
+  - Confirm menu shows WAN address and LAN 192.168.82.254/24.
+  - pfSense hostname/domain (console, browser prohibited):
+    If the PHP shell is available as option 12, enter:
+      config_set_path('system/hostname','cuda');
+      config_set_path('system/domain','jensenhuang.com');
+      write_config();
+    Verify the saved values. Reboot if needed to apply hostname.
+    FQDN: cuda.jensenhuang.com
+  - Test internet from pfSense: console option 7 -> ping 8.8.8.8.
+    If it fails, recheck WAN=NAT and interface MAC mapping.

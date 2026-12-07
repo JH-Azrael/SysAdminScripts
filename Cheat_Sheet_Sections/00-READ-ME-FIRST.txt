@@ -1,0 +1,21 @@
+NSSA-221 PRACTICAL - SECTION INDEX
+===================================
+
+Read only the file you need. All files are plain UTF-8 text.
+
+01-pfSense.txt                VMware LAN/NAT, pfSense manual setup and hostname
+02-WindowsServer-hopper.txt   Static IP, Git/DNS, domain, DHCP, users, DNS, sign-off
+03-Windows11-geforce.txt      Git, execution policy, client scripts, firewall fix
+04-RockyLinux-blackwell.txt   Linux Git, setup and verification scripts
+05-PartII-FTP.txt            Selected Part II FTP server steps
+06-PartIII-Bash-Cron.txt      Practice one-liners and cron examples
+
+ON WINDOWS (POWERSHELL):
+  Get-Content .\02-WindowsServer-hopper.txt | more
+  Get-Content .\03-Windows11-geforce.txt | more
+
+ON ROCKY LINUX:
+  cat 04-RockyLinux-blackwell.txt
+  less 06-PartIII-Bash-Cron.txt
+
+Use the exam's assigned settings if they differ from the practice practical.

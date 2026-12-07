@@ -1,0 +1,56 @@
+NSSA-221 PRACTICAL - PART II - FTP SERVER CHOICE (20 POINTS, LAB 5)
+============================================================
+The three exam choices are HTTPS, FTP, and RAID 5. Current plan: FTP.
+Use the actual exam-assigned host, IP, account and paths.
+
+1. CHECK ROCKY FTP SERVER
+  hostname
+  ip -4 addr
+  ip route
+  getent hosts SERVER_FQDN
+  # Confirm connectivity from client. Terminal only during exam.
+
+2. INSTALL SERVER + CREATE LAB USER
+  sudo dnf install -y vsftpd
+  sudo cp -a /etc/vsftpd/vsftpd.conf /etc/vsftpd/vsftpd.conf.bak
+  sudo useradd -m galileo
+  sudo passwd galileo
+  # Substitute exam username if different.
+
+3. EDIT FTP CONFIGURATION
+  sudo vi /etc/vsftpd/vsftpd.conf
+  # Set/update these entries; avoid duplicates:
+  anonymous_enable=YES
+  local_enable=YES
+  write_enable=YES
+  local_root=/var/ftp
+  local_umask=022
+  anon_upload_enable=NO
+  xferlog_enable=YES
+  xferlog_std_format=YES
+  xferlog_file=/var/log/xferlog
+  pasv_enable=YES
+  pasv_min_port=30000
+  pasv_max_port=30100
+  ssl_enable=NO
+
+4. TEST FILE, FIREWALL, START SERVICE
+  printf "FTP sample data\n" | sudo tee /var/ftp/welcome.txt
+  sudo chmod 644 /var/ftp/welcome.txt
+  sudo firewall-cmd --permanent --add-service=ftp
+  sudo firewall-cmd --permanent --add-port=30000-30100/tcp
+  sudo firewall-cmd --reload
+  sudo systemctl enable --now vsftpd
+  sudo systemctl restart vsftpd
+  sudo systemctl status vsftpd
+  sudo ss -ltnp 'sport = :21'
+
+5. TEST FROM ANOTHER ROCKY CLIENT
+  sudo dnf install -y lftp
+  lftp -u galileo ftp://SERVER_FQDN
+  # At lftp prompt: ls -a ; get welcome.txt ; exit
+  lftp -u anonymous ftp://SERVER_FQDN
+  # At prompt: ls -a ; exit, if required.
+  # If login works but ls hangs: check passive ports.
+  # If connection fails: check DNS, firewall, service status, TCP 21.
+  # Plain FTP is unencrypted; keep in isolated lab environment.

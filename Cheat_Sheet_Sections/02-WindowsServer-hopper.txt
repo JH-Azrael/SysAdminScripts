@@ -1,0 +1,95 @@
+NSSA-221 PRACTICAL - WINDOWS SERVER - HOPPER
+================================================================
+Run Windows Server steps in Administrator PowerShell. The final sign-off section applies to all four VMs.
+
+PRACTICE PRACTICAL VALUES
+  Domain:       jensenhuang.com
+  Network:      192.168.82.0/24
+  pfSense:      cuda      192.168.82.254
+  Win Server:   hopper    192.168.82.1
+  Win 11:       geforce   DHCP
+  Rocky:        blackwell DHCP
+  DHCP range:   192.168.82.11 - 192.168.82.200
+  DHCP options: gateway 192.168.82.254, DNS 192.168.82.1
+  Lease:        8 hours
+  AD users:     gpu.user (Domain Users), gpu.admin (Domain Admins)
+
+2. HOPPER STATIC IP (ADMINISTRATOR POWERSHELL)
+  Get-NetAdapter
+  # Use actual adapter name; our practice adapter was Ethernet0.
+  # A 169.254.x.x address with no gateway means the static IP isn't set.
+  New-NetIPAddress -InterfaceAlias "Ethernet0" -IPAddress 192.168.82.1 -PrefixLength 24 -DefaultGateway 192.168.82.254
+  ipconfig /all
+  ping 192.168.82.254
+  ping 8.8.8.8
+  # Gateway ping fails: check VMware LAN and pfSense LAN.
+  # External-IP ping fails: check pfSense WAN/NAT.
+
+3. TEMPORARY DNS, GIT, CONFIG (HOPPER)
+  # Before AD DNS exists, use TEMPORARY DNS to reach WinGet/GitHub.
+  Get-DnsClientServerAddress -InterfaceAlias "Ethernet0" -AddressFamily IPv4
+  # {} means no DNS server configured.
+  Set-DnsClientServerAddress -InterfaceAlias "Ethernet0" -ServerAddresses 8.8.8.8
+  winget install --id Git.Git -e --source winget
+  # If WinGet fails opening source, verify DNS first.
+  # Previous attempted troubleshooting: winget source reset --force
+  # and winget source update (neither fixes missing DNS).
+  # If Git is installed but PowerShell does not recognize 'git':
+  $env:Path += ";C:\Program Files\Git\cmd"
+  git --version
+  git clone https://github.com/JH-Azrael/SysAdminScripts.git
+  cd SysAdminScripts
+  Get-ChildItem -Recurse -Filter Config.psd1
+  notepad .\Config.psd1
+  # Save with Ctrl+S. Keep key names intact.
+
+4. RESTORE SELF-DNS + PREPARE WINDOWS SERVER
+  Set-DnsClientServerAddress -InterfaceAlias "Ethernet0" -ServerAddresses 192.168.82.1
+  # Confirm hostname hopper, static .1/24, gateway .254, DNS .1.
+  .\WindowsServer\01-PrepareServer.ps1
+  hostname
+  ipconfig /all
+  # Restart if script 01 changed the hostname; do so BEFORE script 02.
+
+5. PROMOTE DOMAIN CONTROLLER
+  .\WindowsServer\02-PromoteDomain.ps1
+  # Enter DSRM password. Successful promotion restarts Windows.
+  # Old script 02 incorrectly stopped when NTDS service already existed.
+  # NTDS installed is NOT proof of domain-controller promotion.
+  (Get-CimInstance Win32_ComputerSystem).DomainRole
+  # 2 = standalone; 4/5 = domain controller.
+  # If still standalone, check the actual promotion error.
+  # Manual fallback for clean, standalone server only:
+  Install-ADDSForest -DomainName "jensenhuang.com" -InstallDNS
+  Get-ADDomain
+  # Verify jensenhuang.com after restart; do not run script 03 before promotion.
+
+6. HOPPER DHCP, DNS, AND ACCOUNTS
+  .\WindowsServer\03-ConfigureDhcpDns.ps1
+  .\WindowsServer\04-CreateUsers.ps1
+  # Scope ID = 192.168.82.0; scope name = jensenhuang.com (NO Exam-).
+  # DHCP .11-.200; gateway .254; DNS .1; eight-hour lease.
+  # AD passwords: minimum 7 characters, complexity enabled.
+  Get-ADUser -Filter * | Select-Object SamAccountName
+  Get-ADGroupMember "Domain Admins"
+  # gpu.user enabled, standard user; gpu.admin enabled and Domain Admin.
+
+9. BACK ON HOPPER - DHCP LEASES + FINAL DNS
+  Get-DhcpServerv4Lease -ScopeId 192.168.82.0
+  # If duplicate geforce leases: check active IP with ipconfig on geforce;
+  # check MAC using Get-NetAdapter, compare DHCP ClientId.
+  # ONLY after confirming the stale address, remove that specific lease:
+  Remove-DhcpServerv4Lease -IPAddress STALE_IP
+  .\WindowsServer\05-RegisterClientDns.ps1
+  .\WindowsServer\06-VerifyServer.ps1
+
+11. FINAL SIGN-OFF CHECKS
+  - All four linked clones saved on T:.
+  - Windows DHCP scope active, correct range, options, lease duration.
+  - geforce computer appears in Active Directory.
+  - Both domain user accounts can log on; whoami /upn works.
+  - From clients: ping hopper.jensenhuang.com.
+  - From hopper: ping geforce.jensenhuang.com and blackwell.jensenhuang.com.
+  - Forward/reverse DNS checks for hopper, geforce, blackwell, cuda:
+      nslookup HOST.jensenhuang.com
+      nslookup IP_ADDRESS

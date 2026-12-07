@@ -1,0 +1,45 @@
+NSSA-221 PRACTICAL - WINDOWS 11 - GEFORCE
+================================================================
+Run Windows client steps in Administrator PowerShell. The firewall fix is troubleshooting only.
+
+PRACTICE PRACTICAL VALUES
+  Domain:       jensenhuang.com
+  Network:      192.168.82.0/24
+  pfSense:      cuda      192.168.82.254
+  Win Server:   hopper    192.168.82.1
+  Win 11:       geforce   DHCP
+  Rocky:        blackwell DHCP
+  DHCP range:   192.168.82.11 - 192.168.82.200
+  DHCP options: gateway 192.168.82.254, DNS 192.168.82.1
+  Lease:        8 hours
+  AD users:     gpu.user (Domain Users), gpu.admin (Domain Admins)
+
+7. GEFORCE WINDOWS 11 (ADMINISTRATOR POWERSHELL)
+  # Same LAN segment. Hopper AD/DHCP/DNS must be ready.
+  winget install --id Git.Git -e --source winget
+  $env:Path += ";C:\Program Files\Git\cmd"  # Only if needed
+  git clone https://github.com/JH-Azrael/SysAdminScripts.git
+  cd SysAdminScripts
+  # User-requested execution-policy command:
+  Set-ExecutionPolicy Bypass
+  .\WindowsClient\01-PrepareClient.ps1
+  # Restart if renamed.
+  .\WindowsClient\02-JoinDomain.ps1
+  # Join using gpu.admin@jensenhuang.com; restart.
+  # Sign in separately as gpu.user and gpu.admin. For each:
+  whoami /upn
+  .\WindowsClient\03-VerifyClient.ps1
+
+  WINDOWS UPDATE DISABLER (OPTIONAL REFERENCE, NOT AUTO-RUN)
+  git clone https://github.com/tsgrgo/windows-update-disabler.git
+  # Cloning alone does NOT disable Windows updates. Review before use.
+
+10. IF HOPPER CAN'T PING GEFORCE
+  # On geforce, Administrator PowerShell:
+  Get-NetConnectionProfile
+  Get-NetFirewallRule -Name FPS-ICMP4-ERQ-In
+  # If DomainAuthenticated and inbound IPv4 echo is blocked:
+  Enable-NetFirewallRule -Name FPS-ICMP4-ERQ-In
+  Set-NetFirewallRule -Name FPS-ICMP4-ERQ-In -Profile Domain,Private,Public
+  # From hopper, retry:
+  ping geforce.jensenhuang.com
