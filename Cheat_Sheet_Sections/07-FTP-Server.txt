@@ -1,0 +1,80 @@
+NSSA-221 FINAL PRACTICAL - PART II: FTP SERVER (20 POINTS)
+=========================================================
+Chosen activity: Configure and test an FTP server (Lab 5, Activity 3).
+Run these only on the Rocky Linux VM assigned to host FTP.
+Use the actual exam-assigned hostname/IP if different from practice.
+
+1. BEFORE RUNNING THE SERVER SCRIPT
+-----------------------------------
+- Confirm the FTP server VM is connected to the correct VMware LAN segment.
+- Confirm it has a usable IPv4 address and network connectivity:
+    hostname
+    ip -4 addr
+    ip route
+- Clone your SysAdminScripts repo if it is not present:
+    sudo dnf install -y git
+    git clone https://github.com/JH-Azrael/SysAdminScripts.git
+    cd SysAdminScripts
+- Confirm the script is present:
+    ls PartII-FTP/
+
+2. CONFIGURE THE FTP SERVER (RUN ON FTP SERVER)
+-----------------------------------------------
+    sudo bash PartII-FTP/01-SetupFTPServer.sh
+
+When prompted, choose and remember the lab password for 'galileo'.
+The server script performs the Lab 5 FTP steps:
+- Installs vsftpd using dnf.
+- Creates 'galileo' if missing and prompts for its password.
+- Configures /etc/vsftpd/vsftpd.conf for local and anonymous FTP.
+- Sets local_root=/var/ftp and creates /var/ftp/welcome.txt.
+- Configures passive ports 30000-30100/tcp.
+- Opens FTP and the passive range in firewalld.
+- Enables/starts vsftpd and checks that TCP port 21 is listening.
+
+3. VERIFY THE SERVER
+--------------------
+    sudo systemctl status vsftpd
+    sudo ss -ltnp 'sport = :21'
+    ls -l /var/ftp/welcome.txt
+
+Main configuration file: /etc/vsftpd/vsftpd.conf
+FTP control port: TCP 21
+Passive data ports: TCP 30000-30100
+
+4. TEST FROM ANOTHER ROCKY LINUX CLIENT
+--------------------------------------
+Run on the Rocky client, NOT the FTP server:
+    bash PartII-FTP/02-TestFTPClient.sh SERVER_IP
+
+Replace SERVER_IP with the FTP server's actual IP or resolvable FQDN.
+The test script installs lftp and opens interactive sessions.
+
+When the 'galileo' session opens, enter:
+    ls -a
+    get welcome.txt
+    exit
+
+When the anonymous session opens, enter:
+    ls -a
+    exit
+
+Verify both listings succeed and welcome.txt downloads.
+NOTE: The client test script guides these steps; it does not run
+      the actual ls/get commands for you.
+
+5. IF FTP DOES NOT WORK
+----------------------
+- Cannot connect: check FTP server IP/name, network reachability,
+  vsftpd service and firewalld TCP 21 rule.
+- Login fails: check the 'galileo' password or requested login type.
+- Login succeeds but 'ls' stalls: check passive TCP 30000-30100.
+- Confirm you're testing the assigned FTP server, not assuming
+  'blackwell' is the server. Blackwell is the Part I Linux client.
+
+IMPORTANT
+---------
+- No changes to Config.psd1 are required for these FTP scripts.
+- Follow the actual Part II instructions if they assign different
+  usernames, addresses, or paths.
+- Plain FTP is unencrypted; use only within the isolated lab network.
