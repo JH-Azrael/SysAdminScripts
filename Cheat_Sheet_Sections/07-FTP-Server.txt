@@ -60,6 +60,15 @@ D. ON BLACKWELL - FTP CLIENT
       bash PartII-FTP/02-TestFTPClient.sh 192.168.82.15
       Or, if the DNS record works:
       bash PartII-FTP/02-TestFTPClient.sh ftp-server.jensenhuang.com
+------------------------------------------------------------------------------
+
+    In order to run the second script on the rocky linux client you must also add 
+    the IP address of the rocky FTP server at the end of the script
+    if you do that then it will give you the login prompt and you should be able 
+    to get through both the galileo login as well as the anonomous login
+
+GODSPEED SOLDIERS
+----------------------------------------------------------------------------------------
 
    3) Script installs lftp, then asks you to press Enter for the
       galileo session. lftp is a TERMINAL, not a graphical login screen.
