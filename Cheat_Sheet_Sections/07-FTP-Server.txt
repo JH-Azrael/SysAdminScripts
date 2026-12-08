@@ -45,23 +45,47 @@ C. ON HOPPER - DNS FOR NEW FTP SERVER (IF TESTING BY NAME)
    Or test FTP directly by ACTUAL_IP if DNS name is not required.
 
 D. ON BLACKWELL - FTP CLIENT
-   cd SysAdminScripts
-   bash PartII-FTP/02-TestFTPClient.sh ACTUAL_IP
-   - at galileo lftp session, enter account password; then:
-     ls -a
-     get welcome.txt
-     exit
-   - at anonymous lftp session:
-     ls -a
-     exit
-   - back in Linux shell:
-     cat welcome.txt
-     hostname; whoami; date
+   IMPORTANT: Script 02 REQUIRES the FTP server IP or hostname as an
+   argument. If you run it WITHOUT an argument, it ONLY prints "Usage"
+   and "Example" and exits. It has NOT tried to connect to FTP.
+
+   1) ON ftp-server, find its real LAN IP:
+      ip -4 addr
+      Look for 192.168.82.x on the Ethernet interface, NOT 127.0.0.1.
+
+   2) ON blackwell, run from the SysAdminScripts folder:
+      cd SysAdminScripts
+      bash PartII-FTP/02-TestFTPClient.sh ACTUAL_IP
+      Example ONLY (if the server IP really is .15):
+      bash PartII-FTP/02-TestFTPClient.sh 192.168.82.15
+      Or, if the DNS record works:
+      bash PartII-FTP/02-TestFTPClient.sh ftp-server.jensenhuang.com
+
+   3) Script installs lftp, then asks you to press Enter for the
+      galileo session. lftp is a TERMINAL, not a graphical login screen.
+      It supplies username galileo and may request the PASSWORD when
+      you run a command. Enter the password set by script 01.
+      At the lftp prompt type these commands, one at a time:
+      ls -a
+      get welcome.txt
+      exit
+
+   4) Press Enter when prompted for the anonymous FTP session.
+      At its lftp prompt type:
+      ls -a
+      exit
+      (If asked, anonymous password may be any email-like string.)
+
+   5) Back at blackwell's normal Linux terminal, verify download:
+      cat welcome.txt
+      hostname; whoami; date
+      Expected sample file contents: FTP sample data
 
 E. TROUBLESHOOTING
    DHCP cannot reserve IP: check VMware LAN, Windows DHCP active scope
      Get-DhcpServerv4Scope   [hopper]
      Get-DhcpServerInDC      [hopper]
+   Script 02 shows only Usage/Example: supply ACTUAL_IP after script name.
    FTP refused: sudo systemctl status vsftpd ; sudo ss -ltnp 'sport = :21'
    FTP ls hangs: sudo firewall-cmd --list-all ; passive TCP 30000-30100
    No FTP file: ls -l /var/ftp/welcome.txt [server]
