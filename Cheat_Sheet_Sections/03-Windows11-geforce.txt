@@ -39,7 +39,11 @@ PRACTICE PRACTICAL VALUES
   Get-NetConnectionProfile
   Get-NetFirewallRule -Name FPS-ICMP4-ERQ-In
   # If DomainAuthenticated and inbound IPv4 echo is blocked:
+----------------------------------------------------------------------------------
+SAVING GRACE PLEASE NOTE:
+
   Enable-NetFirewallRule -Name FPS-ICMP4-ERQ-In
   Set-NetFirewallRule -Name FPS-ICMP4-ERQ-In -Profile Domain,Private,Public
+--------------------------------------------------------------------------------------
   # From hopper, retry:
   ping geforce.jensenhuang.com
