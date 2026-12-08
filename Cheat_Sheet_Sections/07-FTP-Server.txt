@@ -60,15 +60,6 @@ D. ON BLACKWELL - FTP CLIENT
       bash PartII-FTP/02-TestFTPClient.sh 192.168.82.15
       Or, if the DNS record works:
       bash PartII-FTP/02-TestFTPClient.sh ftp-server.jensenhuang.com
-------------------------------------------------------------------------------
-
-    In order to run the second script on the rocky linux client you must also add 
-    the IP address of the rocky FTP server at the end of the script
-    if you do that then it will give you the login prompt and you should be able 
-    to get through both the galileo login as well as the anonomous login
-
-GODSPEED SOLDIERS
-----------------------------------------------------------------------------------------
 
    3) Script installs lftp, then asks you to press Enter for the
       galileo session. lftp is a TERMINAL, not a graphical login screen.
@@ -103,3 +94,24 @@ E. TROUBLESHOOTING
 
 EXAM: follow actual assigned settings. Lab 5 FTP is plain/unencrypted
 and for isolated LAN only. Don't configure FTP on Windows Server.
+
+F. EXAM-DAY CONFIG.SH UPDATE (NEW ROCKY SCRIPT VERSIONS)
+   Root repo file: ~/SysAdminScripts/Config.sh
+   To edit: cd ~/SysAdminScripts && vi Config.sh
+      vi: press i to edit; Esc then :wq to save.
+   Set DOMAIN, ROCKY_CLIENT_HOSTNAME, FTP_SERVER_HOSTNAME,
+   WINDOWS_SERVER_HOSTNAME, WINDOWS_SERVER_IP, FTP_USERNAME.
+   Leave FTP_SERVER_ADDRESS='' until DHCP gives ftp-server its IP.
+   Set FTP_PASSIVE_MIN/MAX only if the exam requires different ports.
+
+   Run on OLD Rocky client for Part I:
+      sudo bash RockyLinux/01-configure-rocky.sh
+      bash RockyLinux/02-verify-rocky.sh
+   Run on NEW FTP Rocky clone for Part II:
+      sudo bash PartII-FTP/00-PrepareFTPServer.sh
+      sudo bash PartII-FTP/01-SetupFTPServer.sh
+   Run on OLD Rocky client for FTP tests:
+      bash PartII-FTP/02-TestFTPClient.sh ACTUAL_FTP_IP
+   Script 02 can omit IP only if FTP_SERVER_ADDRESS is set in Config.sh.
+   Named account and passive port range now come from Config.sh.
+   Windows scripts still read Config.psd1, not Config.sh.

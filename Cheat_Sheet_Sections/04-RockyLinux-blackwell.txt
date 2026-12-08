@@ -1,22 +1,105 @@
-NSSA-221 PRACTICAL - ROCKY LINUX - BLACKWELL
-================================================================
-Run the Rocky setup and verification on blackwell.
+NSSA-221 PART I - ROCKY LINUX CLIENT (CONFIG.SH VERSION)
+========================================================
+ROLE: existing Rocky client (practice: blackwell.jensenhuang.com)
+Windows Server (practice: hopper, 192.168.82.1) provides DHCP/DNS.
+pfSense LAN (practice: cuda, 192.168.82.254) is the default gateway.
 
-PRACTICE PRACTICAL VALUES
-  Domain:       jensenhuang.com
-  Network:      192.168.82.0/24
-  pfSense:      cuda      192.168.82.254
-  Win Server:   hopper    192.168.82.1
-  Win 11:       geforce   DHCP
-  Rocky:        blackwell DHCP
-  DHCP range:   192.168.82.11 - 192.168.82.200
-  DHCP options: gateway 192.168.82.254, DNS 192.168.82.1
-  Lease:        8 hours
-  AD users:     gpu.user (Domain Users), gpu.admin (Domain Admins)
+A. BEFORE RUNNING ROCKY SCRIPTS
+   1) Connect Rocky VMware Ethernet adapter to the SAME LAN segment as
+      hopper and pfSense LAN. Rocky receives an IP from Windows DHCP.
+   2) Check the actual interface and NetworkManager profile:
+      nmcli device status
+      nmcli connection show
+      ip -4 addr
+   3) If Rocky only has loopback (127.0.0.1), try connecting its actual NIC:
+      sudo nmcli device connect ens160
+      ip -4 addr
+      (Replace ens160 if nmcli shows a different interface.)
+   4) If DHCP fails with 'IP configuration could not be reserved',
+      check on Windows Server (Administrator PowerShell):
+      Get-DhcpServerv4Scope
+      Get-DhcpServerInDC
+      Get-Service DHCPServer
+      DHCP scope must exist, be Active, and cover the exam subnet.
 
-8. BLACKWELL ROCKY (TERMINAL)
-  sudo dnf install -y git
-  git clone https://github.com/JH-Azrael/SysAdminScripts.git
-  cd SysAdminScripts
-  sudo bash RockyLinux/01-configure-rocky.sh blackwell jensenhuang.com
-  bash RockyLinux/02-verify-rocky.sh jensenhuang.com hopper 192.168.82.1
+B. GET THE REPOSITORY (ON ROCKY)
+   Requires working networking and DNS:
+      sudo dnf install -y git
+      git clone https://github.com/JH-Azrael/SysAdminScripts.git
+      cd ~/SysAdminScripts
+   If repository is already cloned:
+      cd ~/SysAdminScripts
+      git pull
+   NOTE: git pull may conflict with uncommitted local Config.sh changes.
+
+C. EDIT CONFIG.SH FOR THE REAL EXAM
+      cd ~/SysAdminScripts
+      vi Config.sh
+   vi: i to edit, Esc then :wq to save; :q! to discard edits.
+   Or: nano Config.sh  (if installed)
+
+   Set values from actual instructions, not necessarily practice values:
+      DOMAIN='jensenhuang.com'
+      ROCKY_CLIENT_HOSTNAME='blackwell'
+      FTP_SERVER_HOSTNAME='ftp-server'
+      WINDOWS_SERVER_HOSTNAME='hopper'
+      WINDOWS_SERVER_IP='192.168.82.1'
+      FTP_SERVER_ADDRESS=''
+      FTP_USERNAME='galileo'
+      FTP_PASSIVE_MIN=30000
+      FTP_PASSIVE_MAX=30100
+
+   Part I Rocky scripts use DOMAIN, ROCKY_CLIENT_HOSTNAME,
+   WINDOWS_SERVER_HOSTNAME and WINDOWS_SERVER_IP.
+   Part II FTP scripts use the FTP-related values and DOMAIN.
+   Config.sh is a separate BASH file. Windows scripts still use
+   Config.psd1, and these files DO NOT automatically stay in sync.
+   Every cloned VM has its own local copy; editing one does not edit
+   Config.sh on the other VM or on GitHub.
+
+D. RUN ROCKY CLIENT SCRIPTS (IN ORDER)
+      cd ~/SysAdminScripts
+      sudo bash RockyLinux/01-configure-rocky.sh
+      bash RockyLinux/02-verify-rocky.sh
+
+   01 prompts for YES before setting the configured Rocky hostname,
+   setting the selected Ethernet connection to DHCP, and bringing it up.
+   02 displays hostname/IP/route/DNS, then tests forward DNS, ping to
+   Windows Server, and reverse DNS for the Windows Server IP.
+
+   When multiple Ethernet CONNECTION PROFILES exist, find profile name:
+      nmcli connection show
+   Then pass hostname, domain, and actual connection PROFILE NAME:
+      sudo bash RockyLinux/01-configure-rocky.sh blackwell jensenhuang.com 'PROFILE NAME'
+   Replace blackwell and jensenhuang.com with real exam settings.
+   The explicit arguments override Config.sh for that run.
+
+E. VERIFY MANUALLY / TROUBLESHOOT
+      hostnamectl --static         # exact hostname/FQDN
+      nmcli device status          # interface connected?
+      ip -4 addr                   # LAN IPv4 (not just 127.0.0.1)
+      ip -4 route                  # default via pfSense LAN
+      nmcli -f IP4.DNS device show # DHCP-provided DNS
+      ping -c 2 192.168.82.254    # use ACTUAL exam gateway
+      ping -c 2 192.168.82.1      # use ACTUAL Windows Server IP
+      getent ahostsv4 hopper.jensenhuang.com # use ACTUAL server FQDN
+      nslookup 192.168.82.1       # use ACTUAL server IP, if installed
+
+   Ethernet disconnected: nmcli device status; identify NIC and profile.
+   No DHCP address: check hopper DHCP scope, authorization, service.
+   No DNS: verify assigned DNS points to Windows Server, not public DNS.
+   Host resolves but ping fails: inspect remote host firewall and IP.
+   Script refuses to choose Ethernet profile: supply profile as arg 3.
+   No Git access: verify address, gateway, then DNS before installing.
+   Changed Config.sh but same output: confirm you edited local copy
+      in ~/SysAdminScripts and reran the script.
+
+F. FTP CLIENT FROM THIS SAME ROCKY VM (PART II)
+   FTP server is a DIFFERENT Rocky clone. Run FTP scripts ONLY as listed:
+   On new FTP clone: 00-PrepareFTPServer.sh, 01-SetupFTPServer.sh
+   On this Rocky client:
+      bash PartII-FTP/02-TestFTPClient.sh ACTUAL_FTP_SERVER_IP
+   The IP argument OVERRIDES Config.sh. If FTP_SERVER_ADDRESS is populated
+   in this client's Config.sh, the argument is optional; otherwise REQUIRED.
+   See CheatSheets/07-FTP-Server-Clone.txt for FTP login, file transfer,
+   and anonymous access instructions.

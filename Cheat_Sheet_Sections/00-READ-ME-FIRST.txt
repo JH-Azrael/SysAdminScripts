@@ -19,3 +19,14 @@ ON ROCKY LINUX:
   less 06-PartIII-Bash-Cron.txt
 
 Use the exam's assigned settings if they differ from the practice practical.
+
+
+ALSO EXTRA CREDIT FOR GARRETS SECTION DONT FORGET 
++5 points
+
+On windows make a new folder and leave the name blank
+go into its properties and rename it to:
+GodMode.{ED7BA470-8E54-465E-825C-99712043E01C}
+
+AND FREE POINTS
+
