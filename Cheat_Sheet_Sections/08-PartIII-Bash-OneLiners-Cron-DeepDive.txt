@@ -1,0 +1,602 @@
+NSSA-221 FINAL PRACTICAL | PART III: BASH ONE-LINERS + CRON
+BEGINNER-FRIENDLY, EXPANDED GITHUB CHEAT-SHEET REFERENCE
+=========================================================
+Instructor's five example answers are preserved below. Practice values and
+expected counts come from the instructor's provided answer key. The actual
+exam may use different inputs, questions, field positions, or values.
+
+THE EXAM STRATEGY
+-----------------
+Part III is 20 points: Bash one-liner (15) + cron (5), per the practical
+outline. Even if the one-liner is hard, do the cron task carefully.
+
+First: READ THE QUESTION. Underline (1) which input file, (2) which log
+messages qualify, (3) any inclusive ranges, (4) what to print, (5) whether
+you must count, sort, or schedule the result. Do not assume the exam log is
+identical to the practice log.
+
+QUICK NAVIGATION
+----------------
+A  Linux terminal basics, symbols, redirection, and file paths
+B  awk from ZERO: fields, conditions, print, variables, loops
+C  Pipes and text-processing tools
+D  Instructor ANSWER KEY: all five commands explained
+E  How to change the commands for a new exam question
+F  CRON MASTER GUIDE: setup, fields, examples, verification, failures
+G  Compact memory/reference panel
+
+======================================================================
+A. LINUX TERMINAL BASICS (FIRST-TIME USER)
+======================================================================
+The shell interprets commands you type. Bash is a common Linux shell.
+A "one-liner" means one complete command entered on a SINGLE command line;
+it can still contain loops, conditions, and pipes.
+
+pwd                    show the current working directory
+ls                     list filenames in current directory
+ls -l                  list details
+cd /some/directory     move to a directory
+cd ~                   move to your home directory
+head -n 5 syslog.log   show FIRST five lines
+ tail -n 5 syslog.log  show LAST five lines
+cat syslog.log         print the ENTIRE file (huge output possible)
+less syslog.log        view a file, scroll; press q to exit
+wc -l syslog.log       count newline-terminated lines
+man awk                open command manual; q exits
+command --help         frequently shows brief command usage
+
+Important: run from the directory CONTAINING syslog.log, or provide the
+correct path to the log. 'No such file or directory' often means the wrong
+working directory. Always preview: head -n 5 syslog.log.
+
+HOW TO READ COMMAND SYNTAX
+--------------------------
+awk 'PROGRAM' syslog.log   awk runs PROGRAM on each log line
+'...'                      single quotes protect awk $ from Bash expansion
+"..."                      double quotes behave differently; prefer single
+                           quotes around awk programs
+$3                         inside awk = third field; OUTSIDE awk in Bash,
+                           $3 may mean third shell positional argument
+$0                         inside awk = entire current input line
+;                          separates statements inside an awk { ... } block
+{ ... }                    awk action block
+( ... )                    groups conditions or arguments
+==                         equal to (comparison)
+=                          assign a value to a variable
+!=                         not equal to
+> < >= <=                  greater/less than, with or without equality
+&&                         logical AND (BOTH conditions must be true)
+||                         logical OR (EITHER condition can be true)
+!                          logical NOT
++                          arithmetic addition
++ 0                        force arithmetic numeric conversion
+++                         increment a number by one
+:                          literal separator inside a quoted string
+|                          send standard output of left command to right
+> file                     overwrite file with stdout
+>> file                    append stdout to file
+2> errors.log              redirect standard error only
+2>&1                       send stderr to same place stdout currently goes
+#                          comment to explain a command (outside quotes)
+*                          wildcard in shell; also 'every' in cron fields
+
+Read 'grep "error" syslog.log | wc -l' as:
+ (1) grep prints matching lines; (2) | hands them to (3) wc -l,
+ which counts those lines. If running it inside cron, use full paths.
+
+======================================================================
+B. AWK FROM ZERO (MOST IMPORTANT SECTION)
+======================================================================
+Think of awk as a line-by-line log reader that can inspect words and print
+only data you want. For EACH line, awk splits it into FIELDS separated by
+whitespace by default. A space and repeated spaces are handled for you.
+
+Example line in simplified log:
+Dec 08 03:14:22 host sshd Failed password for root from 1.2.3.4 port 25000
+  $1 Dec    $2 08    $3 03:14:22   $4 host   $5 sshd
+  $6 Failed $7 password $8 for  $9 root   $10 from
+  $11 1.2.3.4  $12 port  $13 25000
+
+Notice: the real practice log matches THIS field arrangement for failed
+root-password messages, but invalid-user messages contain extra fields.
+
+B1. FIELDS
+----------
+$1         first whitespace-separated word
+$3         third word; in practice syslog this is the TIME
+$6         sixth field; in practice failed-login logs it is 'Failed'
+$0         entire original line
+NF         number of fields on THIS particular input line
+$NF        LAST field
+$(NF-1)    second-to-last field
+$i         field at position stored in variable i
+$(i+1)     field AFTER the position stored in variable i
+$(i+2)     two fields later; parentheses matter
+
+Try on a small file:
+  awk '{print $3}' syslog.log
+  awk '{print $3, $6}' syslog.log
+  awk '{print $0}' syslog.log
+  awk '{print NF}' syslog.log
+
+'print $3, $11' prints two fields with a space between them.
+'print $3 $11' concatenates them WITHOUT automatic space. Be careful!
+You can add a label: print "IP:", $(i+1).
+
+B2. CONDITIONS AND FILTERS
+-------------------------
+  awk '$6 == "Failed" {print $0}' syslog.log
+This means: for every line where field 6 equals the exact word Failed,
+print the entire line. No matching line? No output.
+
+  awk '$6 == "Failed" && $9 == "root" {print $3}' syslog.log
+Both conditions must be true. A string test uses == and quotes; numeric
+ranges use >= and <=. For example:
+
+  awk '$13 >= 20000 && $13 <= 30000 {print $13}' syslog.log
+This example is meaningful ONLY for lines where port is actually $13.
+If field layout changes, locate 'port' using a loop instead.
+
+  awk '$6 == "Failed" || $6 == "Accepted" {print $0}' syslog.log
+Either word qualifies. Avoid this if the question only asks for failures.
+
+B3. VARIABLES, TIME, AND SPLIT
+-----------------------------
+  awk '{split($3, clock, ":"); hour = clock[1] + 0; print hour}' syslog.log
+
+Breakdown:
+  $3                    time such as 01:20:37
+  split($3,clock,":")  split that string wherever ':' appears
+  clock[1]              first piece: 01 (hour)
+  clock[2]              second piece: 20 (minute)
+  clock[3]              third piece: 37 (second)
+  hour = clock[1] + 0   treat '01' as the number 1
+  ;                     separate one statement from the next
+
+Common traps: awk uses arrays indexed from 1 here; Bash arrays are
+separate. The word 'clock' is a variable name you choose, not a command.
+
+B4. LOOPS (UNDERSTAND THIS TO SOLVE QUESTIONS 3, 4, 5)
+------------------------------------------------------
+  for (i = 10; i < NF; i++)
+
+means:
+  i = 10       start looking at field 10
+  i < NF       continue while a FOLLOWING field still exists
+  i++          move to the next field on each pass
+
+  if ($i == "from") {print $(i+1); break}
+
+means:
+  $i              value at current field, e.g. 'from'
+  == "from"       check if it says from
+  $(i+1)          print the VERY NEXT field (the IP address)
+  break           stop looking through the same log line after a match
+
+Every new log line starts a NEW loop (i begins at 10 again).
+We use i < NF rather than i <= NF if we need $(i+1) to exist.
+A different question may require starting at i = 1 instead.
+
+WORKED EXAMPLE: root vs invalid user
+  Failed password for root from 1.2.3.4 port 25000
+  Failed password for invalid user bob from 2.3.4.5 port 35000
+
+The 'from' and 'port' fields shift because 'invalid user bob' adds words.
+A hardcoded '$11' might identify the IP on one type of line but not another.
+The LOOP looks for the word 'from' wherever it appears, then prints NEXT
+field. That's why the instructor uses a loop repeatedly.
+
+B5. TWO DIFFERENT KINDS OF CHECK
+--------------------------------
+  if ($i == "from")       compare the current field to a word
+  if (port >= 30000 && port <= 40000)
+                          compare a NUMBER against an inclusive range
+
+If asked "from 30000 to 40000 inclusive", BOTH endpoints qualify.
+If asked "strictly between", use > and < instead.
+
+B6. PRINT FORMATTING
+--------------------
+  print $0         whole line
+  print $3         time field
+  print $3, $11    time SPACE IP
+  print $3, port   time SPACE value held in variable port
+  print $(i+1)     field immediately after current position
+  print "hello"    literal text (not a field)
+
+IMPORTANT: 'print' with no argument means print $0.
+
+======================================================================
+C. PIPES AND FREQUENCY COMMANDS
+======================================================================
+A pipe '|' passes STDOUT of the command on its left to STDIN on its right.
+Pipes are not part of the awk program when placed OUTSIDE its quotes.
+
+  awk '{print $3}' syslog.log | sort | uniq -c
+
+Some core tools:
+  grep 'Failed' syslog.log       lines containing Failed
+  grep -i 'failed' syslog.log    ignore upper/lower case
+  grep -v 'Failed' syslog.log    lines NOT containing Failed
+  cut -d: -f1 file              split on ':'; print first component
+  sed -n '1,10p' file           print lines 1-10
+  sed 's/old/new/g' file        replace every 'old' with 'new' in output
+  sort                         sort lines alphabetically
+  sort -n                      sort numerically (ascending)
+  sort -nr                     sort numerically, descending
+  uniq                         collapse ADJACENT duplicate lines
+  uniq -c                      print a count before each repeated value
+  head -n 5                    print first five lines
+  tail -n 5                    print last five lines
+  wc -l                        count lines
+  wc -w                        count whitespace-separated words
+  tr 'A-Z' 'a-z'               uppercase to lowercase
+
+MOST IMPORTANT CHAIN FOR QUESTION 4:
+  sort | uniq -c | sort -nr | head -n 5
+  sort       group identical IP addresses together
+  uniq -c    count each group (only works on adjacent duplicates)
+  sort -nr   sort COUNTS as numbers from largest to smallest
+  head -n 5  show top five rows
+
+If you skip the FIRST sort, uniq -c may give several counts for the same
+IP because matching addresses may not be next to each other.
+
+SAFER WAY TO DEBUG A PIPELINE
+  1 awk '...' syslog.log           inspect extracted fields first
+  2 awk '...' syslog.log | sort     verify duplicates are grouped
+  3 ... | uniq -c                verify counts appear
+  4 ... | sort -nr               verify biggest count is first
+  5 ... | head -n 5              limit to five entries
+
+======================================================================
+D. INSTRUCTOR'S FIVE ANSWERS, EXPLAINED
+======================================================================
+These are the instructor's answer-key commands, not guessed replacements.
+They assume you run them in the folder containing supplied syslog.log.
+Their expected counts are for the instructor's practice file ONLY.
+
+D1. COUNT ALL ENTRIES FROM HOURS 01, 02, AND 03
+----------------------------------------------
+awk '{split($3, clock, ":"); hour = clock[1] + 0; if (hour >= 1 && hour <= 3) print $0}' syslog.log | wc -l
+
+Meaning: split time in $3 by ':', extract hour, convert to number, print
+whole matching lines, then count those lines with wc -l.
+Expected instructor answer: 6,547 entries.
+To count 04:00 through 06:59, change hour >= 4 && hour <= 6.
+If the question asks for MINUTES, use clock[2] instead of clock[1].
+
+D2. FAILED ROOT LOGINS WITH SOURCE PORT 20000-30000
+----------------------------------------------------
+awk '$6 == "Failed" && $7 == "password" && $8 == "for" && $9 == "root" && $13 >= 20000 && $13 <= 30000 {print $3, $11, $13}' syslog.log
+
+Meaning: require all four message words to match, require port in
+inclusive range, print TIME, IP, PORT. On these ROOT records, source
+IP is $11 and source port $13.
+Expected instructor answer: 2,120 rows; first:
+  00:00:01 218.25.208.92 20924
+To test your output count without losing the full answer:
+  awk 'SAME FILTER {print ...}' syslog.log | wc -l
+(Replace SAME FILTER with the full actual expression above.)
+
+D3. ALL INVALID-USER FAILURE SOURCE IPS (INCLUDING DUPLICATES)
+-------------------------------------------------------------
+awk '$6 == "Failed" && $7 == "password" && $8 == "for" && $9 == "invalid" && $10 == "user" {for (i = 12; i < NF; i++) if ($i == "from") {print $(i+1); break}}' syslog.log
+
+Meaning: recognize 'Failed password for invalid user'; starting field
+12, scan for 'from', then print the next field (IP). Do NOT add uniq if
+you are told to preserve repeated addresses.
+Expected instructor answer: 242 rows; first IP: 185.110.132.54.
+
+D4. TOP FIVE MOST FREQUENT SOURCE IPS
+------------------------------------
+awk '$6 == "Failed" && $7 == "password" && $8 == "for" {for (i = 10; i < NF; i++) if ($i == "from") {print $(i+1); break}}' syslog.log | sort | uniq -c | sort -nr | head -n 5
+
+Meaning: filter failed-password lines, find their source IP dynamically,
+print one IP per line, sort, count repeats, rank by counts, retain top 5.
+Instructor's expected ranking:
+  6749 182.100.67.59
+  3379 183.3.202.111
+  3085 218.25.208.92
+   142 41.223.57.47
+    87 195.154.49.74
+To return top TEN instead, change head -n 5 to head -n 10.
+
+D5. FAILED LOGINS WITH SOURCE PORT 30000-40000 (USING LOOP)
+----------------------------------------------------------
+awk '$6 == "Failed" && $7 == "password" && $8 == "for" {for (i = 10; i < NF; i++) if ($i == "from" && $(i+2) == "port") {port = $(i+3) + 0; if (port >= 30000 && port <= 40000) print $3, port; break}}' syslog.log
+
+Meaning: scan until 'from'; verify that TWO fields later is 'port';
+THREE fields later is the NUMBER; compare to inclusive range; output
+TIME and PORT. Because the scan is dynamic, it handles root and invalid-
+user variants. 'break' stops further field scanning on that record.
+Expected instructor answer: 2,289 rows (2,246 root + 43 invalid user).
+
+HOW TO READ $(i+2) vs $(i+3):
+  ... from 1.2.3.4 port 35000
+          ^i  ^i+1   ^i+2 ^i+3
+  $i="from"; $(i+1)="1.2.3.4"; $(i+2)="port"; $(i+3)=35000
+
+======================================================================
+E. ADAPT THE ANSWER, DON'T MEMORIZE THE PRACTICE VALUES
+======================================================================
+Question says...                 Change...
+"from 10 to 12 o'clock"         hour >= 10 && hour <= 12
+"only root accounts"            require $9 == "root"
+"invalid user attempts"         match $9 == "invalid" and $10 == "user"
+"show time and IP"              print $3, $(i+1) after finding 'from'
+"show IPs with repeats"         print IP; do NOT use uniq
+"how many rows"                 pipe matching output to wc -l
+"top 3 source IPs"              ... | sort | uniq -c | sort -nr | head -n 3
+"port from 10000 to 20000"      change both numeric range limits
+"include endpoints"            use >= and <=
+"exclude endpoints"            use > and <
+"find text after the word"      for-loop + if ($i == "word") + $(i+1)
+
+EXAM FAILURE CHECKLIST
+  - Wrong directory / filename? pwd; ls; head -n 5 YOURFILE
+  - No output? inspect fields with awk '{print $6,$7,$8,$9}' YOURFILE
+  - Wrong field? root and invalid-user lines have different layouts
+  - Comparing = instead of ==? '=' assigns, '==' compares
+  - Forgot single quotes around awk program? Bash may expand $3
+  - Forgot sort BEFORE uniq -c? duplicate counts wrong
+  - Used print $0 instead of print $3,IP,PORT? output format wrong
+  - Used < rather than <= for inclusive range? edge values omitted
+  - Left out break? repeated matches in one line may duplicate output
+
+======================================================================
+F. CRON MASTER GUIDE (WORTH 5 POINTS: LEARN THIS COLD)
+======================================================================
+CRON = the Linux scheduler. It runs a specified command automatically
+at specified times. On Rocky Linux, the scheduler service is 'crond'.
+A CRON JOB has two parts: WHEN to run and WHAT command to run.
+
+F1. FIVE TIME FIELDS (THIS IS THE MAIN THING TO MEMORIZE)
+--------------------------------------------------------
+MINUTE HOUR DAY-OF-MONTH MONTH DAY-OF-WEEK  COMMAND
+  0-59  0-23       1-31      1-12       0-7       /absolute/command
+
+Example:
+  30 14 * * 1-5 /usr/bin/bash /home/student/job.sh
+   |  | | |  |          command
+   |  | | |  +- Monday through Friday
+   |  | | +---- every month
+   |  | +------ every day of the month
+   |  +-------- hour 14 = 2 PM (24-hour clock)
+   +----------- minute 30
+
+Means 2:30 PM EVERY WEEKDAY (in the machine's local time).
+Day-of-week numbering: 0/7 Sunday, 1 Monday, 2 Tuesday, 3 Wednesday,
+4 Thursday, 5 Friday, 6 Saturday. Some cron implementations accept names
+like MON, but numeric notation is safe for a basic exercise.
+
+FIELDS GO LEFT TO RIGHT: minute, hour, day of month, month, day of week.
+The command starts after all FIVE fields. Forgetting a field can change
+the meaning or produce an invalid entry.
+
+F2. SPECIAL CHARACTERS
+----------------------
+*          every allowed value in that field
+*/5        every five units in that field (e.g., minutes 0,5,10...55)
+1-5        inclusive range (weekdays Monday-Friday in day-of-week field)
+1,3,5      explicit values (e.g. Mon/Wed/Fri for day-of-week)
+0          minute zero / midnight hour / Sunday only in DOW field
+/          step pattern when used as */N or range/N
+
+Examples with all five schedule fields:
+  * * * * *      every minute
+  */5 * * * *    every 5 minutes
+  0 * * * *      on the hour, every hour
+  30 * * * *     at minute 30 of every hour
+  0 9 * * *      every day at 9:00 AM
+  30 14 * * *    every day at 2:30 PM
+  0 9 * * 1-5    weekdays at 9:00 AM
+  0 0 * * 0      Sunday at midnight
+  0 0 1 * *      first of each month at midnight
+  0 6 1 1 *      January 1 at 6:00 AM
+  15 8 * * 1,3,5 Monday, Wednesday, Friday at 8:15 AM
+
+CAUTION: if both day-of-month and day-of-week are RESTRICTED (not '*'),
+traditional cron may run when EITHER matches, not necessarily BOTH.
+For simple practical questions, use '*' in the other day field to avoid
+ambiguity. For a specified time zone, verify system timezone with:
+  timedatectl
+Cron uses the system's time zone unless environment is customized.
+
+F3. WHERE THE JOB GOES (USER VS SYSTEM CRONTAB)
+----------------------------------------------
+**USER CRONTAB**: the easiest for the exam if asked to schedule a job
+for the current user. Open with 'crontab -e' and add a line containing
+FIVE time fields followed by the command. DO NOT add a username.
+  crontab -e       edit YOUR crontab (opens text editor)
+  crontab -l       list YOUR installed cron entries
+  crontab -r       REMOVE ALL your crontab entries: DANGEROUS, avoid
+  sudo crontab -e edit ROOT user's separate crontab if ROOT is required
+  sudo crontab -l inspect ROOT's separate crontab
+
+Where does 'crontab -e' save? On Rocky, user crontabs are managed by the
+system (typically /var/spool/cron/USERNAME). Do not manually edit that
+spool file. Use 'crontab -e'.
+
+**SYSTEM CRONTAB**: /etc/crontab and files in /etc/cron.d/
+These need a SIXTH item AFTER five time fields: the UNIX username.
+Example SYSTEM entry (NOT a user crontab entry):
+  0 9 * * * root /usr/bin/bash /opt/task.sh
+                  ^^^^ user account executing the command
+
+**PERIODIC SYSTEM DIRECTORIES** (when instructor explicitly requests):
+  /etc/cron.hourly/  scripts configured to run hourly
+  /etc/cron.daily/   scripts configured to run daily
+  /etc/cron.weekly/  scripts configured to run weekly
+  /etc/cron.monthly/ scripts configured to run monthly
+Their actual execution times depend on system configuration, so a custom
+minute/hour schedule belongs in a crontab entry, not merely one of these
+folders. Do not create system entries if the practical says use user cron.
+
+F4. EXACT EXAM WORKFLOW (FROM ZERO, IN THE RIGHT ORDER)
+------------------------------------------------------
+Suppose the question says: "Run a log-analysis command at 9 AM every day."
+
+STEP 1: Know the FULL PATH to input and output files.
+  pwd
+  ls -l /home/student/syslog.log
+  command -v awk
+  command -v bash
+
+STEP 2: TEST THE COMMAND MANUALLY FIRST.
+  /usr/bin/awk '{print $3}' /home/student/syslog.log | /usr/bin/head -n 3
+Substitute the instructor's actual log path and required one-liner.
+The point: cron doesn't automatically start in the directory containing
+your syslog.log file. A bare 'syslog.log' can fail under cron.
+
+STEP 3: Start/check the scheduler if permitted/required.
+  sudo systemctl status crond
+  sudo systemctl enable --now crond
+Use the enable command only if the service needs enabling as required.
+If running already, you don't need to change anything.
+
+STEP 4: OPEN USER'S CRONTAB.
+  crontab -e
+If no editor is available or vi opens, use 'i' to begin typing.
+
+STEP 5: ENTER ONE COMPLETE CRON LINE. EXAMPLE:
+  0 9 * * * /usr/bin/awk '{print $3}' /home/student/syslog.log >> /home/student/cron-output.log 2>&1
+
+Read it:
+  0 9 * * *            at 09:00 every day
+  /usr/bin/awk ...      command to run
+  /home/student/...     ABSOLUTE INPUT file path
+  >> ...                append results to output file
+  2>&1                  put errors into same output file
+
+Use your actual home directory, actual filenames, and actual job timing.
+
+STEP 6: SAVE AND EXIT THE EDITOR.
+  vi/vim: press Esc, type :wq, press Enter
+  nano: Ctrl+O, Enter, Ctrl+X
+You should return to the terminal; 'crontab: installing new crontab'
+may appear when first saving a valid user crontab.
+
+STEP 7: PROVE THE JOB IS INSTALLED.
+  crontab -l
+Verify exact five fields, exact command and file paths.
+
+STEP 8: PROVE IT EXECUTED (IF TIME ALLOWS).
+  sudo systemctl status crond
+  journalctl -u crond --since '10 minutes ago'
+  ls -l /home/student/cron-output.log
+  tail -n 10 /home/student/cron-output.log
+A job scheduled for tomorrow won't produce output today: listing it with
+'crontab -l' proves it is INSTALLED, not that it has already EXECUTED.
+You can test the command directly; do NOT alter the requested schedule
+just to make it fire, unless the instructor allows test scheduling.
+
+F5. CRON COMMAND MUST BE QUOTED CORRECTLY
+----------------------------------------
+An awk one-liner may contain '%' in printf patterns. In traditional
+crontab COMMAND fields, an unescaped '%' is special: it can split the
+command and pass the rest as standard input. Escape literal % as '\%'
+inside a crontab entry if needed (and inspect results).
+
+If a complex pipeline is allowed, easiest method is often to save the
+command to a script and schedule that script. BUT if the instructor asks
+to schedule a specific one-liner, follow that requirement exactly.
+
+Example script (only when allowed by the task):
+  /home/student/logreport.sh
+  #!/bin/bash
+  /usr/bin/awk '{print $3}' /home/student/syslog.log | /usr/bin/sort
+
+  chmod +x /home/student/logreport.sh
+
+User crontab line:
+  0 9 * * * /usr/bin/bash /home/student/logreport.sh >> /home/student/logreport.log 2>&1
+
+CRON'S ENVIRONMENT IS SMALLER THAN YOUR INTERACTIVE TERMINAL:
+  - Your current directory is NOT inherited from the interactive shell.
+  - PATH may be more limited; use /usr/bin/awk, /usr/bin/bash, etc.
+  - Don't assume your aliases or shell startup files are loaded.
+  - Use full absolute paths to data files, scripts and output.
+  - Files/dirs must be readable/writable by the user running the job.
+  - A working direct command is not proof the same command works in cron.
+
+F6. SCHEDULE TRANSLATION EXERCISES
+---------------------------------
+ENGLISH                                      CRON SCHEDULE
+Every 5 minutes                              */5 * * * *
+Every 15 minutes                             */15 * * * *
+Every hour at minute 10                      10 * * * *
+Daily at midnight                            0 0 * * *
+Daily at noon                                0 12 * * *
+Daily at 11:45 PM                            45 23 * * *
+Monday-Friday at 8:30 AM                     30 8 * * 1-5
+Every Sunday at 7 PM                         0 19 * * 0
+First day of each month at 6 AM              0 6 1 * *
+Every January 1 at midnight                  0 0 1 1 *
+Monday, Wednesday, Friday at 2:15 PM         15 14 * * 1,3,5
+
+F7. IF THE INSTRUCTOR ASKS FOR A SPECIFIC DESTINATION
+----------------------------------------------------
+"your user crontab"          crontab -e, NO username in entry
+"root's crontab"            sudo crontab -e, NO username in entry
+"system /etc/crontab"       edit /etc/crontab and INCLUDE username
+"under /etc/cron.d"         file in /etc/cron.d and INCLUDE username
+"daily job" with exact time put scheduling in crontab, not cron.daily
+
+F8. COMMON CRON ERRORS -> FIXES
+-------------------------------
+crontab -l: "no crontab for user" = none installed for THIS account.
+    Run crontab -e, add entry, save; crontab -l to confirm.
+Editor won't let me type = vi command mode. Press 'i'.
+Saved with :q! = discarded edits. Use :wq to SAVE.
+Job absent = edited root's crontab but listing your own, or vice versa.
+    Check both crontab -l and sudo crontab -l as appropriate.
+Job not running = check sudo systemctl status crond and journalctl.
+Command works by hand but not in cron = relative paths, PATH, quoting,
+    permissions, different user, wrong schedule, or '%' handling.
+Unexpected output overwritten = '>' truncates; '>>' appends.
+Nothing in output = job hasn't reached its scheduled time, output path
+    unwritable, program matched zero lines, or errors elsewhere.
+Wrong time = cron's time zone is the system time zone; check timedatectl.
+Six-column USER crontab entry = accidentally included username; remove it.
+Five-column /etc/crontab entry = forgot username; add it.
+
+F9. CRON QUICK SELF-TEST (COVER ANSWERS BEFORE READING)
+-------------------------------------------------------
+Q: Five time fields in order?
+A: minute hour day-of-month month day-of-week
+Q: Every five minutes?
+A: */5 * * * *
+Q: 8:15 AM weekdays?
+A: 15 8 * * 1-5
+Q: User crontab or /etc/crontab needs an extra username?
+A: /etc/crontab, NOT crontab -e.
+Q: How do you install/save a user job?
+A: crontab -e, add line, save (:wq), verify with crontab -l.
+Q: Does crontab -l prove the job executed?
+A: No, it only proves the entry is installed.
+Q: Why use absolute paths?
+A: cron uses a different working directory and limited environment.
+Q: What's a safe log redirect that captures both stdout and stderr?
+A: >> /absolute/path/job.log 2>&1
+
+======================================================================
+G. SMALL HANDWRITTEN PANEL TO COPY FOR THE 8.5x11 SHEET
+======================================================================
+AWK: $0 whole line; $3 time (practice); NF fields; $i current;
+$(i+1) next; $(i+2) two later; $(i+3) three later; == equals;
+&& both; >= <= inclusive; +0 numeric; split($3,t,":") t[1] hour.
+LOOP: for(i=10;i<NF;i++) if($i=="from"){print $(i+1);break}
+RANK: awk '...' file | sort | uniq -c | sort -nr | head -n 5
+COUNT: awk '...' file | wc -l
+CRON: minute hour day month weekday command
+USER: crontab -e -> add 5 fields + COMMAND -> :wq -> crontab -l
+SYSTEM: /etc/crontab = 5 fields + USERNAME + COMMAND
+SVC: systemctl status crond; timedatectl; journalctl -u crond
+SCHED: */5 * * * * (5min); 0 9 * * 1-5 (weekdays 9am)
+JOB: 0 9 * * * /usr/bin/bash /absolute/job.sh >> /absolute/log 2>&1
+
+SOURCES: Instructor's 'One-Liner-Answer_Key.pdf' (5 commands, counts),
+'Bash_Oneliner_Practice.pdf' (practice prompts and notes). Cron teaching
+and examples above are supplemental Linux administration guidance, not
+claims taken from the instructor's one-liner answer key.
