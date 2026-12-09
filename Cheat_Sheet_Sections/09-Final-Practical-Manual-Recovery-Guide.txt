@@ -1,0 +1,281 @@
+NSSA-221 FINAL PRACTICAL: MANUAL RECOVERY IF SCRIPTS FAIL
+GitHub destination: SysAdminScripts/CheatSheets/09-Final-Practical-Manual-Recovery-Guide.txt
+Revised: Dec 9, 2026
+
+PURPOSE
+This is a fallback guide, not a replacement for the README and scripts. Work in exam order.
+PART I = Windows domain, DHCP/DNS, Windows client, Rocky client.
+PART II = separate Rocky FTP server + existing Rocky FTP client.
+PART III = one-liner and cron (see CheatSheets/08-PartIII-Bash-OneLiners-Cron-DeepDive.txt).
+
+IMPORTANT: EVERY CAPITALIZED PLACEHOLDER means use the REAL exam value, not the practice value.
+Practice ONLY: domain jensenhuang.com; Windows server hopper 192.168.82.1/24;
+pfSense LAN 192.168.82.254; Rocky blackwell; Windows geforce; FTP ftp-server.
+Prefer the assigned exam specifications over practice values.
+
+BEFORE ANY BASH SCRIPT: HOW TO INSPECT / FIX IT
+------------------------------------------------
+cd ~/SysAdminScripts
+pwd
+ls -l Config.sh RockyLinux/ PartII-FTP/
+cat Config.sh                         # see settings the scripts read
+vi Config.sh                          # press i, edit, Esc, type :wq and Enter
+bash -n RockyLinux/01-configure-rocky.sh         # syntax test, no execution
+bash -n PartII-FTP/01-SetupFTPServer.sh          # syntax test, no execution
+bash -x RockyLinux/01-configure-rocky.sh         # trace steps (CHANGES system!)
+# To see errors but avoid re-running immediately: read the failing command and do it manually.
+# Scripts use: ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"; source "$ROOT/Config.sh"
+# This means they load Config.sh from the repository root, not from your current folder.
+# Config.sh is a Bash file. Config.psd1 is for PowerShell/Windows; changing one doesn't change the other.
+# Each VM clone has its OWN copy of Config.sh; edit settings on the VM where you execute scripts.
+# Once you've applied settings, editing Config.sh alone does NOT apply them; rerun relevant command(s).
+# Scripts generally use 'set -euo pipefail': they stop on command errors / missing variables.
+# Use `sudo` for configuration, but NOT for the ordinary FTP client script unless required by its install step.
+
+NETWORK FIRST: ROCKY HAS ONLY LOOPBACK / CANNOT INSTALL GIT
+------------------------------------------------------------
+nmcli device status                   # find Ethernet interface (often ens160)
+nmcli connection show                # find exact saved profile name
+ip -4 addr                            # DHCP IP should exist on Ethernet
+ip -4 route                           # default route should be via pfSense
+# If NetworkManager has no suitable Ethernet profile, create one:
+# sudo nmcli con add type ethernet ifname ens160 con-name 'EXAM-LAN' ipv4.method auto
+# ONLY do this when no matching profile exists. Replace ens160 if different.
+sudo nmcli device connect ens160      # try activating the device
+# If a profile exists but has wrong static settings:
+sudo nmcli con mod 'PROFILE NAME' ipv4.method auto ipv4.addresses '' ipv4.gateway '' ipv4.dns '' ipv4.ignore-auto-dns no
+sudo nmcli con up 'PROFILE NAME'
+# If it says 'IP configuration could not be reserved': investigate Windows DHCP.
+# On WINDOWS SERVER Admin PowerShell:
+Get-Service DHCPServer
+Get-DhcpServerInDC
+Get-DhcpServerv4Scope
+Get-DhcpServerv4Lease -ScopeId NETWORK_ADDRESS
+# Check the scope is Active, covers the correct subnet, and has free addresses.
+# ALSO: verify the VMware LAN segment is the same one as the pfSense LAN and Windows server.
+# Check network before retrying dnf / git:
+ping -c 2 GATEWAY_IP
+ping -c 2 WINDOWS_SERVER_IP
+getent hosts github.com               # name lookup
+sudo dnf install -y git
+git clone https://github.com/JH-Azrael/SysAdminScripts.git
+
+PART I: EXISTING ROCKY CLIENT (RockyLinux/01-configure-rocky.sh)
+-----------------------------------------------------------------
+WHAT THE SCRIPT DOES (in order):
+1. Reads Config.sh; determines hostname, domain, and Ethernet connection profile.
+2. Asks you to type YES.
+3. Runs hostnamectl set-hostname HOST.DOMAIN.
+4. Makes NetworkManager profile use IPv4 DHCP and the requested DNS search domain.
+5. Activates the profile and prints hostname, IP, DNS, and gateway.
+
+MANUAL REPLACEMENT, RUN ON THE EXISTING ROCKY CLIENT:
+cd ~/SysAdminScripts
+cat Config.sh
+nmcli connection show
+sudo hostnamectl set-hostname ROCKY_CLIENT_HOSTNAME.DOMAIN
+sudo nmcli con mod 'PROFILE NAME' ipv4.method auto ipv4.addresses '' ipv4.gateway '' ipv4.dns '' ipv4.dns-search 'DOMAIN' ipv4.ignore-auto-dns no
+sudo nmcli con up 'PROFILE NAME'
+hostnamectl --static
+ip -4 addr
+ip -4 route
+nmcli -f IP4.DNS,IP4.DOMAIN,IP4.GATEWAY device show
+
+WHAT CAN GO WRONG:
+- 'Cannot choose a unique Ethernet profile': read `nmcli connection show`; supply the exact profile in script argument 3:
+  sudo bash RockyLinux/01-configure-rocky.sh ROCKY_HOSTNAME DOMAIN 'PROFILE NAME'
+- 'Unknown connection': you used the device name instead of connection PROFILE name; find the correct one.
+- No DHCP lease: check Windows DHCP service/authorization/scope and LAN segment; hostname change won't fix DHCP.
+- `hostname` not updated: inspect `hostnamectl --static` and apply `sudo hostnamectl set-hostname ...`.
+
+PART I: ROCKY VERIFICATION (RockyLinux/02-verify-rocky.sh)
+----------------------------------------------------------
+WHAT THE SCRIPT DOES: displays hostname, addresses, routes, DNS; queries WINDOWS_SERVER_HOSTNAME.DOMAIN,
+pings that name twice; runs reverse lookup for WINDOWS_SERVER_IP if nslookup installed.
+MANUAL EQUIVALENTS:
+hostnamectl --static
+ip -4 addr
+ip -4 route
+nmcli -f IP4.DNS,IP4.DOMAIN device show
+getent ahostsv4 WINDOWS_SERVER_HOSTNAME.DOMAIN
+ping -c 2 WINDOWS_SERVER_HOSTNAME.DOMAIN
+nslookup WINDOWS_SERVER_IP
+# If `nslookup: command not found`, use `sudo dnf install -y bind-utils` (if networking works).
+# If ping by IP works but by name fails: Windows DNS / DHCP option 006 / DNS record issue.
+# If DNS works but ping fails: test ping by IP, gateway and Windows firewall.
+# Script uses `|| true` on some verification checks, so a script completing does NOT prove all tests passed.
+
+PART II: NEW ROCKY FTP SERVER (PartII-FTP/00-PrepareFTPServer.sh)
+-----------------------------------------------------------------
+WHAT IT DOES: reads Config.sh, sets FTP_SERVER_HOSTNAME.DOMAIN, selects a wired NetworkManager
+profile, switches it to DHCP, activates it, prints the actual leased address.
+MANUAL REPLACEMENT, ON THE SEPARATE FTP SERVER VM:
+cd ~/SysAdminScripts
+nmcli connection show
+sudo hostnamectl set-hostname FTP_SERVER_HOSTNAME.DOMAIN
+sudo nmcli con mod 'PROFILE NAME' ipv4.method auto ipv4.addresses '' ipv4.gateway '' ipv4.dns '' ipv4.ignore-auto-dns no ipv4.ignore-auto-routes no
+sudo nmcli con up 'PROFILE NAME'
+hostname; ip -4 addr; ip -4 route show default; nmcli -f IP4.DNS device show
+# WRITE DOWN THIS VM'S ACTUAL DHCP IP. It will be the argument for the FTP client test.
+# If a profile cannot be auto-selected, script 00 accepts the connection profile as argument 2:
+# sudo bash PartII-FTP/00-PrepareFTPServer.sh FTP_HOSTNAME.DOMAIN 'PROFILE NAME'
+# For DHCP failure use the NETWORK FIRST checklist above.
+
+PART II: FTP SERVER SETUP (PartII-FTP/01-SetupFTPServer.sh)
+----------------------------------------------------------
+THE SCRIPT, EXACTLY AS CURRENTLY WRITTEN, PERFORMS:
+1. Validates FTP_USERNAME and passive ports from Config.sh.
+2. Installs vsftpd: `dnf install -y vsftpd`.
+3. Backs up /etc/vsftpd/vsftpd.conf once to /etc/vsftpd/vsftpd.conf.bak.
+4. Creates FTP_USERNAME if absent (`useradd -m`), then prompts to set its password (`passwd`).
+5. Writes the specific config directives listed below using Python, retaining other existing lines.
+6. Writes /var/ftp/welcome.txt containing 'FTP sample data' and chmods it 644.
+7. Opens firewall service ftp and passive TCP range, reloads firewall.
+8. Enables, starts and restarts vsftpd; displays a port 21 listener.
+
+MANUAL REPLACEMENT, RUN ON ftp-server:
+cd ~/SysAdminScripts
+cat Config.sh
+sudo dnf install -y vsftpd
+sudo cp -n /etc/vsftpd/vsftpd.conf /etc/vsftpd/vsftpd.conf.bak
+id FTP_USERNAME || sudo useradd -m FTP_USERNAME
+sudo passwd FTP_USERNAME
+sudo vi /etc/vsftpd/vsftpd.conf
+# Press i, ADD/EDIT the following settings to match Config.sh; DO NOT leave duplicate active
+# lines for a key. For example, if `anonymous_enable=NO` already exists, CHANGE it to YES.
+# Replace 30000/30100 if FTP_PASSIVE_MIN/MAX differ in Config.sh:
+anonymous_enable=YES
+local_enable=YES
+write_enable=YES
+local_root=/var/ftp
+local_umask=022
+anon_upload_enable=NO
+xferlog_enable=YES
+xferlog_std_format=YES
+xferlog_file=/var/log/xferlog
+pasv_enable=YES
+pasv_min_port=30000
+pasv_max_port=30100
+ssl_enable=NO
+# Save in vi: Esc, :wq, Enter.
+# IMPORTANT: the lines between anonymous_enable and ssl_enable are CONTENTS OF THE CONF FILE,
+# NOT SHELL COMMANDS to type at a shell prompt.
+echo 'FTP sample data' | sudo tee /var/ftp/welcome.txt
+sudo chmod 644 /var/ftp/welcome.txt
+sudo firewall-cmd --permanent --add-service=ftp
+sudo firewall-cmd --permanent --add-port=30000-30100/tcp
+sudo firewall-cmd --reload
+sudo systemctl enable --now vsftpd
+sudo systemctl restart vsftpd
+sudo systemctl status vsftpd
+sudo ss -ltnp 'sport = :21'
+# If `firewall-cmd` fails because firewalld is inactive: `sudo systemctl status firewalld`.
+# If needed, `sudo systemctl enable --now firewalld`, then rerun the firewall commands.
+# The FTP script does NOT install firewalld; it expects firewall-cmd to be available.
+# If vsftpd fails to start: `sudo journalctl -u vsftpd -n 40 --no-pager`;
+# inspect the config for conflicting/duplicate options; compare to .bak.
+# To restore the original config ONLY when necessary: `sudo cp /etc/vsftpd/vsftpd.conf.bak /etc/vsftpd/vsftpd.conf`.
+
+FTP TROUBLESHOOTING QUICK CHECKS (server):
+sudo systemctl is-active vsftpd
+sudo ss -ltnp 'sport = :21'
+sudo firewall-cmd --list-all
+sudo grep -E '^(anonymous_enable|local_enable|write_enable|local_root|pasv_|ssl_enable)' /etc/vsftpd/vsftpd.conf
+id FTP_USERNAME
+sudo passwd FTP_USERNAME
+cat /var/ftp/welcome.txt
+# If login works but `ls` hangs: FTP data channel / passive TCP ports usually blocked.
+# If `get welcome.txt` fails: verify the sample file and access to /var/ftp.
+# Note: `local_root=/var/ftp` means local-user sessions start in /var/ftp in this setup.
+# For an FTP server accessible only in this isolated practical; FTP is NOT encrypted.
+
+PART II: FTP CLIENT (PartII-FTP/02-TestFTPClient.sh)
+---------------------------------------------------
+WHAT THE SCRIPT DOES: reads Config.sh; uses its FIRST argument as server address, or
+FTP_SERVER_ADDRESS if no argument. Installs lftp with sudo dnf. Pauses for you to press Enter,
+opens the named-user interactive session, then opens the anonymous session; reminds you to cat file.
+MANUAL REPLACEMENT ON THE EXISTING ROCKY CLIENT:
+cd ~/SysAdminScripts
+sudo dnf install -y lftp
+lftp -u FTP_USERNAME ftp://ACTUAL_FTP_SERVER_IP
+# At the lftp> prompt:
+ls -a
+get welcome.txt
+exit
+# Back at normal Linux $ prompt:
+cat welcome.txt                  # must display: FTP sample data
+# Anonymous session, separately:
+lftp -u anonymous ftp://ACTUAL_FTP_SERVER_IP
+ls -a
+exit
+
+TO USE YOUR SCRIPT INSTEAD:
+bash PartII-FTP/02-TestFTPClient.sh ACTUAL_FTP_SERVER_IP
+# OR: first set FTP_SERVER_ADDRESS='ACTUAL_IP' in Config.sh on this client,
+# then `bash PartII-FTP/02-TestFTPClient.sh` (no argument).
+# Without an argument AND with FTP_SERVER_ADDRESS blank, script exits with a help message.
+# If lftp login asks for a password, enter the password set by `passwd` on the server.
+# Use the IP for testing if ftp-server.DOMAIN has no DNS record yet.
+# If lftp seems frozen: try `ls`, check server port 21/firewall/passive ports; use Ctrl+C to interrupt.
+# NOTE: the interactive `lftp` session does not automatically execute ls/get; YOU must type them.
+
+PART II: PROOF YOU CAN SHOW THE INSTRUCTOR
+-----------------------------------------
+On server: `hostnamectl --static`, `ip -4 addr`, `systemctl status vsftpd`,
+           `ss -ltnp 'sport = :21'`, `cat /var/ftp/welcome.txt`.
+On client: `lftp -u FTP_USERNAME ftp://SERVER_IP` then `ls -a`, `get welcome.txt`, `exit`;
+           then `cat welcome.txt` at shell showing 'FTP sample data'.
+If anonymous FTP is requested: run `lftp -u anonymous ftp://SERVER_IP` then `ls -a`.
+A successful named-user transfer proves authenticated FTP; it does NOT by itself prove anonymous login.
+
+PART I: WINDOWS FALLBACK (SHORT, SINCE WINDOWS SCRIPTS WERE ALREADY TESTED)
+---------------------------------------------------------------------------
+On WINDOWS SERVER Admin PowerShell, after setting values to the REAL assigned addresses:
+Get-NetIPConfiguration
+Get-DnsClientServerAddress -AddressFamily IPv4
+Get-Service DHCPServer
+Get-DhcpServerInDC
+Get-DhcpServerv4Scope
+Get-DhcpServerv4Lease -ScopeId NETWORK_ADDRESS
+Get-ADDomain
+Get-ADUser -Filter * | Select-Object Name,SamAccountName
+Get-DnsServerZone
+Resolve-DnsName WINDOWS_CLIENT_HOSTNAME.DOMAIN
+Resolve-DnsName ROCKY_CLIENT_HOSTNAME.DOMAIN
+# If DHCP scope is absent, check script 03's output, correct Config.psd1, rerun only the failed step.
+# If PowerShell 'NTDS service already exists': DO NOT blindly create another forest;
+# verify domain controller state using `(Get-CimInstance Win32_ComputerSystem).DomainRole`.
+# On Windows 11 if server cannot ping client but client can ping server:
+Enable-NetFirewallRule -Name FPS-ICMP4-ERQ-In
+Set-NetFirewallRule -Name FPS-ICMP4-ERQ-In -Profile Domain,Private,Public
+# Git on Windows: `winget install --id Git.Git -e --source winget`.
+# If winget DNS fails, check `Get-DnsClientServerAddress -AddressFamily IPv4`;
+# restore Windows Server DNS to its assigned local IP before AD promotion.
+# DO NOT run destructive AD/DHCP recreation commands unless the actual failed step is known.
+
+PART III: BASH ONE-LINER + CRON FALLBACK
+---------------------------------------
+# Keep the professor's 5 AWK answer patterns in CheatSheets/08-PartIII-Bash-OneLiners-Cron-DeepDive.txt.
+# Check current working folder: `pwd`; see files: `ls -l`; test command manually first.
+# `awk` fields are $1,$2,... ; $0 is full record; NF is number of fields.
+# `|` pipes command output; `>` overwrites file; `>>` appends to file.
+# Cron schedules the ONE-LINER ITSELF, NOT a .sh script for this practical:
+crontab -e
+# In vi press i. Put this single entry on a new line, replacing paths and schedule:
+# 0 0 * * * /usr/bin/awk 'END {print NR}' /home/USERNAME/syslog.log >> /home/USERNAME/results.txt
+# In vi: Esc, :wq, Enter.
+crontab -l
+sudo systemctl status crond
+sudo grep CROND /var/log/cron | tail -20
+cat /home/USERNAME/results.txt
+# If testing temporarily at * * * * *, restore the instructor's ACTUAL schedule afterward.
+# The cron log proves the command was launched; the output file helps prove it produced results.
+# Use absolute paths in cron, and remember cron does not display output in your terminal.
+
+LAST RESORT EXAM CHECKLIST
+-------------------------
+1. Read the exact error; identify whether it is network, missing package, profile, DNS, auth, service, or script syntax.
+2. Verify Config.sh on THAT VM and ensure the exam values match Config.psd1 on Windows.
+3. Verify Rocky has IP + route + DNS before running dnf/git or FTP testing.
+4. Run only the failed manual step, verify it, then proceed. Avoid needlessly restarting all scripts.
+5. Capture actual proof: correct IP, hostname, listening service, successful file transfer, cron execution.
