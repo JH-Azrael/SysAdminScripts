@@ -357,7 +357,7 @@ MINUTE HOUR DAY-OF-MONTH MONTH DAY-OF-WEEK  COMMAND
   0-59  0-23       1-31      1-12       0-7       /absolute/command
 
 Example:
-  30 14 * * 1-5 /usr/bin/bash /home/student/job.sh
+  30 14 * * 1-5 /usr/bin/awk 'END {print NR}' /home/student/syslog.log
    |  | | |  |          command
    |  | | |  +- Monday through Friday
    |  | | +---- every month
@@ -421,7 +421,7 @@ spool file. Use 'crontab -e'.
 **SYSTEM CRONTAB**: /etc/crontab and files in /etc/cron.d/
 These need a SIXTH item AFTER five time fields: the UNIX username.
 Example SYSTEM entry (NOT a user crontab entry):
-  0 9 * * * root /usr/bin/bash /opt/task.sh
+  0 9 * * * root /usr/bin/awk 'END {print NR}' /var/log/example.log
                   ^^^^ user account executing the command
 
 **PERIODIC SYSTEM DIRECTORIES** (when instructor explicitly requests):
@@ -491,34 +491,52 @@ A job scheduled for tomorrow won't produce output today: listing it with
 You can test the command directly; do NOT alter the requested schedule
 just to make it fire, unless the instructor allows test scheduling.
 
-F5. CRON COMMAND MUST BE QUOTED CORRECTLY
-----------------------------------------
-An awk one-liner may contain '%' in printf patterns. In traditional
-crontab COMMAND fields, an unescaped '%' is special: it can split the
-command and pass the rest as standard input. Escape literal % as '\%'
-inside a crontab entry if needed (and inspect results).
+F5. SCHEDULE THE ONE-LINER ITSELF: NO .SH SCRIPT FOR THIS EXAM
+--------------------------------------------------------------
+The instructor wants the ONE-LINER scheduled directly. Do NOT put the
+one-liner in a separate .sh file and schedule /usr/bin/bash file.sh.
+Take the command you wrote, replace relative input/output filenames with
+absolute paths, and put the five cron time fields BEFORE the command.
 
-If a complex pipeline is allowed, easiest method is often to save the
-command to a script and schedule that script. BUT if the instructor asks
-to schedule a specific one-liner, follow that requirement exactly.
+ONE-LINER YOU RUN IN THE TERMINAL:
+  awk '{split($3,clock,":"); hour=clock[1]+0; if(hour>=1 && hour<=3) print $0}' syslog.log | wc -l
 
-Example script (only when allowed by the task):
-  /home/student/logreport.sh
-  #!/bin/bash
-  /usr/bin/awk '{print $3}' /home/student/syslog.log | /usr/bin/sort
+SAME ONE-LINER AS A USER CRON JOB (MIDNIGHT DAILY):
+  0 0 * * * /usr/bin/awk '{split($3,clock,":"); hour=clock[1]+0; if(hour>=1 && hour<=3) print $0}' /home/student/syslog.log | /usr/bin/wc -l >> /home/student/cron-results.txt 2>&1
 
-  chmod +x /home/student/logreport.sh
+Reading left to right:
+  0 0 * * *                  run every day at midnight
+  /usr/bin/awk '...'         run AWK with its program between single quotes
+  /home/student/syslog.log   read the input log (actual full path!)
+  | /usr/bin/wc -l          count matching lines
+  >> /home/student/cron-results.txt  APPEND the result each run
+  2>&1                       send final command's errors to same file
 
-User crontab line:
-  0 9 * * * /usr/bin/bash /home/student/logreport.sh >> /home/student/logreport.log 2>&1
+IMPORTANT: Spaces between /usr/bin/awk and its quoted AWK program,
+between the program and the log file, and around the | pipeline are
+NORMAL. The command's parts are separated by spaces.
 
-CRON'S ENVIRONMENT IS SMALLER THAN YOUR INTERACTIVE TERMINAL:
-  - Your current directory is NOT inherited from the interactive shell.
-  - PATH may be more limited; use /usr/bin/awk, /usr/bin/bash, etc.
-  - Don't assume your aliases or shell startup files are loaded.
-  - Use full absolute paths to data files, scripts and output.
-  - Files/dirs must be readable/writable by the user running the job.
-  - A working direct command is not proof the same command works in cron.
+NOTICE: For this example, 2>&1 at the end catches wc's stderr, but not
+necessarily errors from awk earlier in the pipeline. To troubleshoot,
+test the awk stage manually and inspect cron logs. If you must capture
+all pipeline errors, put the pipeline in a shell grouping with a redirect
+outside it. Do not complicate an exam solution unless necessary.
+
+CRON QUOTING TRAP:
+  A literal '%' in a crontab command is special; it may end the command
+  and send following text to stdin. Escape a literal % as \% in crontab.
+  AWK $3, $i, $(i+1), etc. stay inside single-quoted AWK source so the
+  shell does not substitute shell variables for them.
+
+CRON ENVIRONMENT:
+  - Cron does not inherit your terminal's current directory.
+  - Use absolute paths to the log file and output file.
+  - Program paths are often /usr/bin/awk, /usr/bin/wc, /usr/bin/sort.
+    Check the actual path with: command -v awk; command -v wc
+  - Current user's cron job must have read permission for input and
+    write permission for output.
+  - Directly running a command in the terminal does not prove cron can
+    run it under the scheduled user's environment.
 
 F6. SCHEDULE TRANSLATION EXERCISES
 ---------------------------------
@@ -561,7 +579,75 @@ Wrong time = cron's time zone is the system time zone; check timedatectl.
 Six-column USER crontab entry = accidentally included username; remove it.
 Five-column /etc/crontab entry = forgot username; add it.
 
-F9. CRON QUICK SELF-TEST (COVER ANSWERS BEFORE READING)
+F9. HOW TO PROVE THE ONE-LINER CRON JOB REALLY RAN
+--------------------------------------------------------
+THREE DIFFERENT THINGS TO PROVE:
+  (A) crontab -l                   job is SAVED / INSTALLED
+  (B) systemctl status crond        cron service is RUNNING
+  (C) cron log + result file       cron launched job and produced output
+
+STEP 1. SAVE JOB IN USER CRONTAB:
+  crontab -e
+  Press i (if vi), add 5 schedule fields + actual one-liner, press
+  Esc, type :wq, Enter. Check installed entry:
+  crontab -l
+  No username is added to a line in crontab -e.
+
+STEP 2. VERIFY DAEMON:
+  sudo systemctl status crond
+  If stopped and allowed to start it:
+  sudo systemctl enable --now crond
+  If already active, leave it alone.
+
+STEP 3. TEMPORARY EXECUTION TEST (ONLY IF ALLOWED):
+  If the required schedule will not run during the exam, you may test
+  by TEMPORARILY changing only the 5 fields to * * * * * (every minute).
+  Keep the SAME one-liner and redirect to an output file. Example:
+  * * * * * /usr/bin/awk '{split($3,clock,":"); hour=clock[1]+0; if(hour>=1 && hour<=3) print $0}' /home/student/syslog.log | /usr/bin/wc -l >> /home/student/cron-results.txt 2>&1
+
+  Wait for a scheduled minute boundary. Then inspect:
+  ls -l /home/student/cron-results.txt
+  cat /home/student/cron-results.txt
+  tail -n 10 /home/student/cron-results.txt
+
+  For the instructor's UNCHANGED practice syslog.log, you may see:
+  6547
+  6547
+  Each line indicates another result was appended; contents can differ
+  if the log or filter is different. An output file alone does not prove
+  which process wrote it, so corroborate with cron's execution logs.
+
+  RESTORE THE ASSIGNED EXAM SCHEDULE IMMEDIATELY:
+  crontab -e       change * * * * * back to the required schedule
+  crontab -l       verify the final required entry
+  Do not alter a test schedule if your exam forbids doing so; instead
+  verify that it is installed and test the command manually.
+
+STEP 4. CHECK EXECUTION RECORDS ON ROCKY:
+  sudo grep CROND /var/log/cron | tail -20
+  sudo journalctl -u crond --since '10 minutes ago'
+  Look for the scheduled command being run under the correct user.
+  /var/log/cron may be absent depending on system logging configuration.
+  Journal service events may show the daemon, not every individual job;
+  if so rely on available cron logs plus the result file.
+
+STEP 5. DISTINGUISH COMMON RESULTS:
+  crontab -l shows entry         = saved, not proof of execution
+  crond active                   = scheduler runs, not proof of this job
+  cron log says CMD(...)         = cron attempted to start your command
+  output file has expected count = strong proof command produced output
+  log entry + output + entry     = best practical demonstration
+
+  If no output: compare scheduled time with timedatectl; check input
+  path with ls -l; test one-liner manually; check output path writable;
+  inspect /var/log/cron or journalctl; confirm crontab -l was run as
+  the same user who installed the job.
+
+NOTE: Redirecting output with > overwrites the file EACH run; >> appends.
+If you have an old result file, inspect timestamp (ls -l) rather than
+assuming an existing result proves the newest job ran.
+
+F10. CRON QUICK SELF-TEST (COVER ANSWERS BEFORE READING)
 -------------------------------------------------------
 Q: Five time fields in order?
 A: minute hour day-of-month month day-of-week
@@ -593,8 +679,10 @@ CRON: minute hour day month weekday command
 USER: crontab -e -> add 5 fields + COMMAND -> :wq -> crontab -l
 SYSTEM: /etc/crontab = 5 fields + USERNAME + COMMAND
 SVC: systemctl status crond; timedatectl; journalctl -u crond
+PROVE: crontab -l; grep CROND /var/log/cron | tail; cat /abs/results.txt
+TEST: * * * * * (every minute, if allowed); RESTORE actual schedule
 SCHED: */5 * * * * (5min); 0 9 * * 1-5 (weekdays 9am)
-JOB: 0 9 * * * /usr/bin/bash /absolute/job.sh >> /absolute/log 2>&1
+JOB: 0 9 * * * /usr/bin/awk 'END {print NR}' /abs/syslog.log >> /abs/results.txt
 
 SOURCES: Instructor's 'One-Liner-Answer_Key.pdf' (5 commands, counts),
 'Bash_Oneliner_Practice.pdf' (practice prompts and notes). Cron teaching
